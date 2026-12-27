@@ -215,12 +215,18 @@ const CHECKPOINTS = [
   { pref: "東京都", landmark: "東京タワー",   km: 0,   kind: "tokyo" },
   { pref: "千葉県", landmark: "犬吠埼灯台",   km: 60,  kind: "lighthouse" },
   { pref: "茨城県", landmark: "牛久大仏",     km: 130, kind: "daibutsu" },
+  { pref: "栃木県", landmark: "華厳の滝",     km: 195, kind: "kegon", sub: true },
   { pref: "栃木県", landmark: "日光東照宮",   km: 235, kind: "nikko" },
+  { pref: "福島県", landmark: "大内宿",       km: 305, kind: "ouchijuku", sub: true },
   { pref: "福島県", landmark: "鶴ヶ城",       km: 360, kind: "tsuruga" },
+  { pref: "宮城県", landmark: "伊達政宗像",   km: 420, kind: "masamune", sub: true },
   { pref: "宮城県", landmark: "松島",         km: 465, kind: "matsushima" },
   { pref: "岩手県", landmark: "中尊寺金色堂", km: 575, kind: "konjikido" },
+  { pref: "岩手県", landmark: "盛岡城跡",     km: 640, kind: "morioka", sub: true },
+  { pref: "青森県", landmark: "青森ねぶた",   km: 700, kind: "nebuta", sub: true },
   { pref: "青森県", landmark: "弘前城",       km: 735, kind: "hirosaki" },
   { pref: "北海道", landmark: "五稜郭",       km: 855, kind: "goryokaku" },
+  { pref: "北海道", landmark: "小樽運河",     km: 950, kind: "otaru", sub: true },
 ];
 const GOAL_KM = 1015;   // 札幌・時計台（北海道編ゴール）
 const kmToX = km => START_X + km * PX_PER_KM;
@@ -278,15 +284,15 @@ const platforms = [];
   for (const f of FLATS)
     platforms.push({ x: f.from, w: f.to - f.from, y: f.y, y2: f.y, ys: [f.y, f.y, f.y, f.y], flat: true });
   const rand = mulberry(20261224);
-  const clampY = v => Math.max(342, Math.min(476, v));
+  const clampY = v => Math.max(302, Math.min(490, v));   // 標高差を大きく（山あり谷あり）
   // 始点→終点の間に起伏の制御点を2つ置く（隣同士の高低差は抑えて急坂にしない）
   function makeYs(y, y2, x) {
     const [ampMin, ampMax] = zoneAtKm((x - START_X) / PX_PER_KM).amp;
-    const amp = ampMin + rand() * (ampMax - ampMin);   // 土地ごとの坂の性格
+    const amp = (ampMin + rand() * (ampMax - ampMin)) * 1.45;   // 土地ごとの坂の性格
     const ys = [y];
     for (let k = 1; k <= 2; k++) {
       let v = clampY(y + (y2 - y) * k / 3 + (rand() * 2 - 1) * amp);
-      if (Math.abs(v - ys[k - 1]) > 58) v = ys[k - 1] + Math.sign(v - ys[k - 1]) * 58;
+      if (Math.abs(v - ys[k - 1]) > 74) v = ys[k - 1] + Math.sign(v - ys[k - 1]) * 74;
       ys.push(v);
     }
     ys.push(y2);
@@ -294,9 +300,18 @@ const platforms = [];
   }
   for (let i = 0; i < FLATS.length - 1; i++) {
     const segStart = FLATS[i].to, segEnd = FLATS[i + 1].from;
-    let cursor = segStart, prevEndY = FLAT_Y, first = true;
+    let cursor = segStart, prevEndY = FLAT_Y, first = true, bridges = 0;
     while (cursor < segEnd) {
       const gap = first ? 110 + rand() * 50 : (rand() < 0.18 ? 165 + rand() * 20 : 95 + rand() * 65);
+      const themeHere = themeAtKm((cursor - START_X) / PX_PER_KM);
+      if (!first && bridges < 2 && segEnd - (cursor + gap) > 700 &&
+          ["river", "river2", "lake", "bay", "strait", "coast"].includes(themeHere) && rand() < 0.5) {
+        const bw = gap + 260 + rand() * 220;   // 橋の区間（落ちない）
+        platforms.push({ x: cursor, w: bw, y: prevEndY, y2: prevEndY,
+          ys: [prevEndY, prevEndY, prevEndY, prevEndY], bridge: true });
+        cursor += bw; bridges++; first = false;
+        continue;
+      }
       // 崖を越えた先の着地が短すぎるなら、崖を作らず坂で平坦区間までつなぐ
       if (segEnd - (cursor + gap) < 260) {
         platforms.push({ x: cursor, w: segEnd - cursor, y: prevEndY, y2: FLAT_Y,
@@ -305,7 +320,7 @@ const platforms = [];
       }
       cursor += gap;
       // 着地の高さ：飛び出し地点より62px以上高くはしない（ジャンプで届く範囲）
-      let y = clampY(prevEndY + (rand() * 125 - 58));
+      let y = clampY(prevEndY + (rand() * 185 - 92));
       if (prevEndY - y > 62) y = prevEndY - 62;
       let w = rand() < 0.16 ? 600 + rand() * 260 : 320 + rand() * 300;  // たまに長い丘
       w *= zoneAtKm((cursor - START_X) / PX_PER_KM).widthF;   // 平らな土地は長く、海岸は短く
@@ -314,7 +329,7 @@ const platforms = [];
       let y2;
       if (reachesEnd) y2 = FLAT_Y;
       else if (segEnd - (cursor + w) < 650) y2 = clampY(FLAT_Y + (rand() * 70 - 35));
-      else y2 = clampY(y + (rand() * 150 - 75));
+      else y2 = clampY(y + (rand() * 210 - 105));
       platforms.push({ x: cursor, w, y, y2, ys: makeYs(y, y2, cursor) });
       cursor += w;
       prevEndY = y2;
@@ -348,6 +363,13 @@ function groundAt(x) {
   return null;
 }
 
+/* トンネル区間（青函トンネルといろは坂・岩手の山） */
+const TUNNELS = [
+  { from: 206, to: 214, name: "いろは坂トンネル" },
+  { from: 612, to: 622, name: "岩手山トンネル" },
+  { from: 758, to: 792, name: "青函トンネル" },
+];
+
 /* ================= 道ばたの景色と障害物 ================= */
 const props = [];       // 背景の景色 {x, type, s, label?}
 const obstacles = [];   // ゴミ障害物 {x, y(表面), type}
@@ -378,8 +400,10 @@ const obstacles = [];   // ゴミ障害物 {x, y(表面), type}
   while (x < GOAL_X) {
     const km = (x - START_X) / PX_PER_KM;
     const types = propTypes[themeAtKm(km)];
-    props.push({ x, type: types[Math.floor(rand() * types.length)], s: 0.95 + rand() * 0.55 });
-    x += 250 + rand() * 300;
+    const nearLandmark = CHECKPOINTS.some(c => Math.abs(x - (kmToX(c.km) + 420)) < 520);
+    if (!nearLandmark)
+      props.push({ x, type: types[Math.floor(rand() * types.length)], s: 1.05 + rand() * 0.6 });
+    x += 185 + rand() * 235;
   }
   // 土地の名前の看板
   for (const [km, label] of [[13, "江戸川"], [38, "九十九里"], [55, "銚子"],
@@ -427,6 +451,9 @@ let player, camX = 0, bannerTimer = 0, respawnTimer = 0, runTime = 0, hintTimer 
 let effects = [];
 let soundOn = true, audioCtx = null;
 
+function cpIdxAtKm(km) {
+  return CHECKPOINTS.reduce((acc, c, i) => km >= c.km ? i : acc, 0);
+}
 function newPlayer(cpIdx) {
   const cp = CHECKPOINTS[cpIdx];
   return {
@@ -519,7 +546,7 @@ function renderSlots() {
     div.className = "slot" + (!s && slotAction === "continue" ? " disabled" : "");
     let info;
     if (s) {
-      const cp = CHECKPOINTS[Math.min(s.cpIdx, CHECKPOINTS.length - 1)];
+      const cp = CHECKPOINTS[cpIdxAtKm(s.km || 0)];
       info = "<div>" + cp.pref + "（" + cp.landmark + "）まで到達" +
         (s.cleared ? "　★札幌ゴール済み" : "") + "</div>" +
         "<div class='meta'>距離 " + s.km.toFixed(1) + "km ／ 落下 " + s.falls + "回 ／ " + fmtDate(s.updated) + "</div>";
@@ -533,7 +560,7 @@ function renderSlots() {
       sfx.click();
       if (slotAction === "continue") {
         if (!s) return;
-        startRun("normal", i, Math.min(s.cpIdx, CHECKPOINTS.length - 1), s.falls);
+        startRun("normal", i, cpIdxAtKm(s.km || 0), s.falls);
       } else {
         if (s && armedOverwrite !== i) {
           armedOverwrite = i;
@@ -973,31 +1000,221 @@ function drawLandmark(kind, sx, baseY) {
     ctx.strokeStyle = "#c9a44a"; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.moveTo(0, -262); ctx.lineTo(0, -292); ctx.stroke();
   } else if (kind === "goryokaku") {
-    // 五稜郭：星形の堀と石垣、中央に奉行所
-    ctx.fillStyle = "#a9c6cf";
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? 92 : 168, a = -Math.PI / 2 + i * Math.PI / 5;
-      const x = Math.cos(a) * r, y = -118 + Math.sin(a) * r * 0.72;
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    // 五稜郭：星形の堀（斜め上から）＋石垣＋箱館奉行所＋桜並木
+    const star = (rOut, rIn, cy, squash) => {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? rIn : rOut, a = -Math.PI / 2 + i * Math.PI / 5;
+        const x = Math.cos(a) * r, y = cy + Math.sin(a) * r * squash;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+    };
+    ctx.fillStyle = "#7fa5b3"; star(196, 118, -142, 0.5); ctx.fill();   // 堀の水
+    ctx.strokeStyle = "#5d7d8a"; ctx.lineWidth = 3; star(196, 118, -142, 0.5); ctx.stroke();
+    ctx.fillStyle = "#8a8d90"; star(164, 98, -146, 0.5); ctx.fill();   // 石垣
+    ctx.fillStyle = "#93ad7e"; star(146, 86, -150, 0.5); ctx.fill();    // 郭内
+    // 石垣の段
+    ctx.strokeStyle = "rgba(60,64,72,.45)"; ctx.lineWidth = 2;
+    star(154, 92, -148, 0.5); ctx.stroke();
+    // 箱館奉行所（白壁・瓦屋根・玄関）
+    ctx.fillStyle = "#f2ede0"; ctx.fillRect(-74, -196, 148, 52);
+    ctx.strokeStyle = "#b8ab90"; ctx.lineWidth = 2.5;
+    for (let i = 1; i < 6; i++) {
+      ctx.beginPath(); ctx.moveTo(-74 + i * 25, -196); ctx.lineTo(-74 + i * 25, -144); ctx.stroke();
     }
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#8fae7c";
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? 72 : 132, a = -Math.PI / 2 + i * Math.PI / 5;
-      const x = Math.cos(a) * r, y = -118 + Math.sin(a) * r * 0.72;
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    }
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#f2ede0"; ctx.fillRect(-52, -152, 104, 44);
     ctx.fillStyle = "#3c4148";
+    for (let i = 0; i < 5; i++) ctx.fillRect(-62 + i * 29, -184, 13, 20);
+    ctx.fillStyle = "#5d6e7a";
     ctx.beginPath();
-    ctx.moveTo(-66, -152); ctx.quadraticCurveTo(0, -186, 66, -152);
-    ctx.lineTo(52, -142); ctx.lineTo(-52, -142); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#e3a7b8";
-    for (const [cx, cy] of [[-120, -60], [118, -72], [-70, -196], [84, -188]]) {
-      ctx.beginPath(); ctx.arc(cx, cy, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.moveTo(-92, -196); ctx.quadraticCurveTo(0, -234, 92, -196);
+    ctx.lineTo(76, -184); ctx.lineTo(-76, -184); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#f2ede0"; ctx.fillRect(-24, -166, 48, 24);
+    ctx.fillStyle = "#5d6e7a";
+    ctx.beginPath();
+    ctx.moveTo(-36, -166); ctx.lineTo(0, -186); ctx.lineTo(36, -166); ctx.closePath(); ctx.fill();
+    // 桜
+    for (const [cx, cy, r] of [[-138, -116, 24], [-100, -154, 18], [136, -120, 22], [96, -158, 17], [-54, -98, 16], [60, -94, 15]]) {
+      ctx.fillStyle = "#e3a7b8";
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#eec3d0";
+      ctx.beginPath(); ctx.arc(cx - r * 0.3, cy - r * 0.3, r * 0.55, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === "kegon") {
+    // 華厳の滝：岩壁と滝壺
+    ctx.fillStyle = "#6d7a6a";
+    ctx.beginPath();
+    ctx.moveTo(-190, 0); ctx.lineTo(-150, -300); ctx.lineTo(-52, -330); ctx.lineTo(-40, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(190, 0); ctx.lineTo(150, -300); ctx.lineTo(52, -330); ctx.lineTo(40, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#5d6e5f";
+    for (const [cx, cy, r] of [[-120, -310, 40], [120, -310, 40], [-70, -330, 30], [70, -330, 30]]) {
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    }
+    const grad = ctx.createLinearGradient(0, -330, 0, 0);
+    grad.addColorStop(0, "#cfe4ec"); grad.addColorStop(1, "#8fb8c8");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-34, -330); ctx.lineTo(34, -330); ctx.lineTo(46, -6); ctx.lineTo(-46, -6);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 4;
+    for (const dx of [-20, -6, 8, 22]) {
+      ctx.beginPath(); ctx.moveTo(dx, -326); ctx.lineTo(dx * 1.3, -12); ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(240,248,250,.85)";
+    for (const [cx, cy, r] of [[-40, -12, 26], [0, -20, 34], [42, -12, 26]]) {
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === "ouchijuku") {
+    // 大内宿：茅葺き屋根の宿場町
+    for (const [hx, hw, hh] of [[-150, 120, 74], [0, 140, 92], [150, 120, 74]]) {
+      ctx.fillStyle = "#e8dcc0"; ctx.fillRect(hx - hw / 2, -hh, hw, hh);
+      ctx.fillStyle = "#8a735c";
+      ctx.beginPath();
+      ctx.moveTo(hx - hw / 2 - 18, -hh); ctx.lineTo(hx, -hh - 72); ctx.lineTo(hx + hw / 2 + 18, -hh);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(70,54,36,.55)"; ctx.lineWidth = 2.5;
+      for (let i = 1; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(hx - hw / 2 - 18 + i * 8, -hh - i * 16);
+        ctx.lineTo(hx + hw / 2 + 18 - i * 8, -hh - i * 16);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#4a3d30";
+      ctx.fillRect(hx - 14, -46, 28, 46);
+      ctx.fillRect(hx - hw / 2 + 12, -hh + 18, 20, 22);
+      ctx.fillRect(hx + hw / 2 - 32, -hh + 18, 20, 22);
+    }
+    ctx.fillStyle = "#5d7263";
+    ctx.beginPath(); ctx.moveTo(-230, 0); ctx.quadraticCurveTo(-190, -170, -120, -190);
+    ctx.quadraticCurveTo(-160, -80, -140, 0); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(230, 0); ctx.quadraticCurveTo(190, -170, 120, -190);
+    ctx.quadraticCurveTo(160, -80, 140, 0); ctx.closePath(); ctx.fill();
+  } else if (kind === "masamune") {
+    // 伊達政宗騎馬像：石垣の台座＋馬＋三日月の兜
+    ctx.fillStyle = "#8a8d90";
+    ctx.beginPath();
+    ctx.moveTo(-110, 0); ctx.lineTo(-78, -64); ctx.lineTo(78, -64); ctx.lineTo(110, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#6d7a72"; ctx.fillRect(-58, -92, 116, 30);
+    ctx.strokeStyle = "#46524a"; ctx.fillStyle = "#46524a"; ctx.lineCap = "round";
+    // 馬
+    ctx.beginPath(); ctx.ellipse(0, -150, 74, 34, -0.06, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 17;
+    ctx.beginPath();
+    ctx.moveTo(52, -168); ctx.quadraticCurveTo(88, -206, 104, -232);   // 首
+    ctx.moveTo(-58, -128); ctx.lineTo(-72, -92);                        // 後脚
+    ctx.moveTo(-34, -124); ctx.lineTo(-30, -92);
+    ctx.moveTo(40, -126); ctx.lineTo(58, -96);                          // 前脚（上げ）
+    ctx.moveTo(58, -128); ctx.lineTo(82, -104);
+    ctx.moveTo(-72, -162); ctx.quadraticCurveTo(-98, -130, -92, -96);   // 尾
+    ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(112, -238, 26, 14, 0.5, 0, Math.PI * 2); ctx.fill();  // 頭
+    // 武将
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    ctx.moveTo(-6, -176); ctx.lineTo(2, -238);                          // 胴
+    ctx.moveTo(0, -226); ctx.lineTo(44, -204);                          // 腕（手綱）
+    ctx.moveTo(-4, -180); ctx.lineTo(26, -152); ctx.lineTo(20, -120);   // 脚
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(6, -258, 17, 0, Math.PI * 2); ctx.fill(); // 頭
+    // 三日月の前立て
+    ctx.strokeStyle = "#c9a44a"; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(6, -292, 30, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(6, -276); ctx.lineTo(6, -262); ctx.stroke();
+  } else if (kind === "morioka") {
+    // 盛岡城跡：石垣と桜、岩手山
+    ctx.fillStyle = "#9db3a4";
+    ctx.beginPath();
+    ctx.moveTo(-250, 0); ctx.quadraticCurveTo(-60, -300, 40, -316);
+    ctx.quadraticCurveTo(150, -290, 250, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#eef2ee";
+    ctx.beginPath();
+    ctx.moveTo(-30, -272); ctx.quadraticCurveTo(36, -316, 96, -268);
+    ctx.quadraticCurveTo(36, -246, -30, -272); ctx.fill();
+    ctx.fillStyle = "#8a8d90";
+    ctx.beginPath();
+    ctx.moveTo(-150, 0); ctx.lineTo(-104, -104); ctx.lineTo(104, -104); ctx.lineTo(150, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(60,64,72,.5)"; ctx.lineWidth = 2.5;
+    for (let i = 1; i < 5; i++) {
+      ctx.beginPath(); ctx.moveTo(-150 + i * 10, -i * 21); ctx.lineTo(150 - i * 10, -i * 21); ctx.stroke();
+    }
+    ctx.fillStyle = "#93ad7e"; ctx.fillRect(-104, -118, 208, 16);
+    for (const [cx, cy, r] of [[-70, -150, 34], [0, -172, 42], [72, -148, 32]]) {
+      ctx.fillStyle = "#e3a7b8";
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#eec3d0";
+      ctx.beginPath(); ctx.arc(cx - 10, cy - 10, r * 0.55, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === "nebuta") {
+    // 青森ねぶた：大きな灯籠人形
+    ctx.fillStyle = "#3c4148"; ctx.fillRect(-120, -34, 240, 34);
+    ctx.fillStyle = "#f2c14e";
+    ctx.beginPath(); ctx.ellipse(0, -150, 108, 118, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#e07b39";
+    ctx.beginPath(); ctx.ellipse(0, -196, 82, 66, 0, 0, Math.PI * 2); ctx.fill();
+    // 顔
+    ctx.fillStyle = "#f7e0c0";
+    ctx.beginPath(); ctx.ellipse(0, -212, 52, 46, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#222"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-38, -238); ctx.lineTo(-10, -226);
+    ctx.moveTo(38, -238); ctx.lineTo(10, -226);
+    ctx.stroke();
+    ctx.fillStyle = "#222";
+    ctx.beginPath(); ctx.arc(-20, -214, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(20, -214, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#a83226";
+    ctx.beginPath(); ctx.ellipse(0, -184, 20, 13, 0, 0, Math.PI * 2); ctx.fill();
+    // 兜と飾り
+    ctx.fillStyle = "#2f6f6a";
+    ctx.beginPath();
+    ctx.moveTo(-58, -248); ctx.quadraticCurveTo(0, -322, 58, -248);
+    ctx.quadraticCurveTo(0, -272, -58, -248); ctx.fill();
+    ctx.strokeStyle = "#c9a44a"; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.arc(0, -282, 38, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    // 腕と衣装の模様
+    ctx.strokeStyle = "#c0392b"; ctx.lineWidth = 30;
+    ctx.beginPath();
+    ctx.moveTo(-78, -150); ctx.quadraticCurveTo(-138, -190, -128, -252);
+    ctx.moveTo(78, -150); ctx.quadraticCurveTo(138, -120, 142, -64);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(60,40,20,.5)"; ctx.lineWidth = 4;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath(); ctx.arc(0, -120 + i * 6, 62 - i * 8, 0.25, Math.PI - 0.25); ctx.stroke();
+    }
+  } else if (kind === "otaru") {
+    // 小樽運河：石造倉庫と運河、ガス灯
+    ctx.fillStyle = "#8fb8c8"; ctx.fillRect(-230, -26, 460, 26);
+    ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 3;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath(); ctx.moveTo(-210 + i * 74, -12); ctx.lineTo(-168 + i * 74, -12); ctx.stroke();
+    }
+    for (const [hx, hw, hh] of [[-168, 118, 118], [-42, 128, 140], [88, 118, 118], [196, 84, 96]]) {
+      ctx.fillStyle = "#a89a86"; ctx.fillRect(hx - hw / 2, -26 - hh, hw, hh);
+      ctx.strokeStyle = "rgba(80,70,55,.5)"; ctx.lineWidth = 2;
+      for (let y = -26 - hh + 18; y < -30; y += 18) {
+        ctx.beginPath(); ctx.moveTo(hx - hw / 2, y); ctx.lineTo(hx + hw / 2, y); ctx.stroke();
+      }
+      ctx.fillStyle = "#5d6e7a";
+      ctx.beginPath();
+      ctx.moveTo(hx - hw / 2 - 8, -26 - hh); ctx.lineTo(hx, -26 - hh - 40); ctx.lineTo(hx + hw / 2 + 8, -26 - hh);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#f7e8b0";
+      for (let wy = -26 - hh + 24; wy < -52; wy += 34)
+        for (let wx = hx - hw / 2 + 14; wx < hx + hw / 2 - 16; wx += 30)
+          ctx.fillRect(wx, wy, 15, 19);
+    }
+    for (const lx of [-120, 20, 150]) {
+      ctx.strokeStyle = "#3c4148"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(lx, -26); ctx.lineTo(lx, -104); ctx.stroke();
+      ctx.fillStyle = "#f7e8b0";
+      ctx.beginPath(); ctx.arc(lx, -114, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(247,232,176,.25)";
+      ctx.beginPath(); ctx.arc(lx, -114, 26, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === "clocktower") {
     // 札幌時計台
@@ -1032,7 +1249,8 @@ function drawGate(sx, baseY, label) {
   ctx.fillStyle = "#3d6b66";
   ctx.fillRect(-64, -150, 9, 150); ctx.fillRect(55, -150, 9, 150);
   ctx.fillRect(-78, -168, 156, 34);
-  ctx.fillStyle = "#fff"; ctx.font = "800 21px sans-serif";
+  ctx.fillStyle = "#fff";
+  ctx.font = "800 " + (label.length > 5 ? 16 : label.length > 4 ? 18 : 21) + "px sans-serif";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText(label, 0, -150);
   ctx.restore();
@@ -1175,14 +1393,19 @@ function drawProp(type, sx, baseY, s, label) {
     ctx.fillStyle = "#e3a7b8";
     ctx.beginPath(); ctx.ellipse(12, -44, 8, 12, 0, 0, Math.PI * 2); ctx.fill();
   } else if (type === "sign") {
-    // 土地の名前の看板
-    ctx.fillStyle = "#6e5a44"; ctx.fillRect(-4, -78, 8, 78);
-    ctx.fillStyle = "#3d6b66";
-    const w = 34 + (label || "").length * 24;
-    ctx.beginPath(); ctx.roundRect(-w / 2, -122, w, 46, 8); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.font = "800 24px sans-serif";
+    // 道路の案内標識風：青地・白枠・白文字。地面に隠れないよう上の方に浮かべる
+    const w = 52 + (label || "").length * 27;
+    ctx.fillStyle = "#1a5fb4";
+    ctx.beginPath(); ctx.roundRect(-w / 2, -292, w, 52, 9); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.roundRect(-w / 2 + 5, -287, w - 10, 42, 6); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = "800 26px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(label || "", 0, -98);
+    ctx.fillText(label || "", 0, -265);
+    // 進行方向の矢印
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - 22, -240); ctx.lineTo(w / 2 - 6, -252); ctx.lineTo(w / 2 - 22, -264);
+    ctx.closePath(); ctx.fill();
   } else if (type === "cedar") {
     // 杉の木
     ctx.fillStyle = "#6e4a32"; ctx.fillRect(-4, -30, 8, 30);
@@ -1305,6 +1528,126 @@ function drawBackdropTheme(cam, theme, alpha) {
   const top = 396, bottom = 456;
   ctx.save();
   ctx.globalAlpha = alpha;
+  // 地域ごとの背景
+  if (theme === "cedar") {           // 日光杉並木：杉の列
+    ctx.fillStyle = "#7d9b84"; ctx.fillRect(0, top, W, bottom - top);
+    for (let i = 0; i < 14; i++) {
+      const sx = i * 84 - (cam * 0.6 % 84);
+      ctx.fillStyle = i % 2 ? "#5d7263" : "#4d6355";
+      ctx.beginPath();
+      ctx.moveTo(sx - 30, bottom); ctx.quadraticCurveTo(sx - 12, 300, sx, 236);
+      ctx.quadraticCurveTo(sx + 12, 300, sx + 30, bottom);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore(); return;
+  }
+  if (theme === "lake") {            // 猪苗代湖と磐梯山
+    const mx = 640 - (cam * 0.1 % 200);
+    ctx.fillStyle = "#93a8a0";
+    ctx.beginPath();
+    ctx.moveTo(mx - 330, top + 6); ctx.quadraticCurveTo(mx - 90, 238, mx - 18, 258);
+    ctx.quadraticCurveTo(mx + 60, 236, mx + 330, top + 6);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#eef2ee";
+    ctx.beginPath();
+    ctx.moveTo(mx - 52, 272); ctx.quadraticCurveTo(mx, 240, mx + 54, 270);
+    ctx.quadraticCurveTo(mx, 288, mx - 52, 272); ctx.fill();
+    ctx.fillStyle = "#a9c6cf"; ctx.fillRect(0, top, W, bottom - top);
+    ctx.strokeStyle = "#7fa5b3"; ctx.lineWidth = 3;
+    for (let r = 0; r < 3; r++) {
+      ctx.beginPath();
+      for (let sx = 0; sx <= W; sx += 10) {
+        const y = top + 14 + r * 17 + Math.sin((sx + cam * 0.5 + r * 60) / 34) * 4;
+        sx === 0 ? ctx.moveTo(sx, y) : ctx.lineTo(sx, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore(); return;
+  }
+  if (theme === "rice") {            // 仙台平野：黄金色の田んぼ
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 ? "#e0cd8e" : "#cdb26e";
+      ctx.fillRect(0, top + i * 15, W, 15);
+    }
+    ctx.strokeStyle = "rgba(140,110,50,.55)"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let sx = -(cam * 0.6 % 70); sx < W; sx += 70) {
+      ctx.moveTo(sx, bottom); ctx.lineTo(sx + 20, top);
+    }
+    ctx.stroke();
+    ctx.restore(); return;
+  }
+  if (theme === "apple") {           // 津軽のりんご畑
+    ctx.fillStyle = "#a9bd8a"; ctx.fillRect(0, top, W, bottom - top);
+    for (let i = 0; i < 12; i++) {
+      const sx = i * 96 - (cam * 0.6 % 96);
+      ctx.fillStyle = "#6d8a66";
+      ctx.beginPath(); ctx.arc(sx, top + 22, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#c0392b";
+      for (const [dx, dy] of [[-14, 14], [8, 6], [18, 24], [-4, 30]]) {
+        ctx.beginPath(); ctx.arc(sx + dx, top + dy, 5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore(); return;
+  }
+  if (theme === "strait") {          // 津軽海峡：大きな波とフェリー
+    ctx.fillStyle = "#8fb8c8"; ctx.fillRect(0, top - 30, W, bottom - top + 30);
+    ctx.strokeStyle = "#6d9db3"; ctx.lineWidth = 4;
+    for (let r = 0; r < 4; r++) {
+      ctx.beginPath();
+      for (let sx = 0; sx <= W; sx += 10) {
+        const y = top - 14 + r * 18 + Math.sin((sx + cam * 0.5 + r * 70) / 30) * 6;
+        sx === 0 ? ctx.moveTo(sx, y) : ctx.lineTo(sx, y);
+      }
+      ctx.stroke();
+    }
+    const fx = 700 - (cam * 0.25 % 500);
+    ctx.fillStyle = "#e8e2d2"; ctx.fillRect(fx - 90, top - 78, 180, 34);
+    ctx.fillStyle = "#3c4148"; ctx.fillRect(fx - 104, top - 46, 208, 20);
+    ctx.fillStyle = "#a8513c"; ctx.fillRect(fx + 52, top - 104, 26, 28);
+    ctx.restore(); return;
+  }
+  if (theme === "plain") {           // 北海道：パッチワークの畑と羊蹄山・ポプラ
+    const mx = 300 - (cam * 0.08 % 160);
+    ctx.fillStyle = "#9db3a4";
+    ctx.beginPath();
+    ctx.moveTo(mx - 260, top + 4); ctx.quadraticCurveTo(mx, 210, mx + 260, top + 4);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#eef2ee";
+    ctx.beginPath();
+    ctx.moveTo(mx - 56, 300); ctx.quadraticCurveTo(mx, 224, mx + 56, 300);
+    ctx.quadraticCurveTo(mx, 322, mx - 56, 300); ctx.fill();
+    const cols = ["#b3bd8a", "#d9c078", "#8fae7c", "#c9a86a"];
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = cols[i % 4];
+      const sx = i * 150 - (cam * 0.55 % 150);
+      ctx.beginPath();
+      ctx.moveTo(sx, bottom); ctx.lineTo(sx + 34, top); ctx.lineTo(sx + 150, top); ctx.lineTo(sx + 150, bottom);
+      ctx.closePath(); ctx.fill();
+    }
+    for (let i = 0; i < 6; i++) {
+      const sx = i * 190 - (cam * 0.7 % 190) + 60;
+      ctx.fillStyle = "#5d7263";
+      ctx.beginPath();
+      ctx.moveTo(sx - 13, bottom); ctx.quadraticCurveTo(sx - 6, 330, sx, 286);
+      ctx.quadraticCurveTo(sx + 6, 330, sx + 13, bottom);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore(); return;
+  }
+  if (theme === "bay") {             // 松島湾・函館の海岸：島影
+    ctx.fillStyle = "#a9c6cf"; ctx.fillRect(0, top, W, bottom - top);
+    for (let i = 0; i < 5; i++) {
+      const sx = i * 240 - (cam * 0.4 % 240) + 60;
+      ctx.fillStyle = "#7d8a7a";
+      ctx.beginPath();
+      ctx.moveTo(sx - 90, top + 16); ctx.quadraticCurveTo(sx, top - 44, sx + 90, top + 16);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#5d7263";
+      ctx.beginPath(); ctx.ellipse(sx, top - 30, 34, 14, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore(); return;
+  }
   if (theme === "tsukuba" || theme === "mountain") {
     // 筑波山（双耳峰）・岩手山のシルエット
     const mx = 700 - (cam * 0.12 % 240);
@@ -1390,9 +1733,14 @@ function drawBackdropTheme(cam, theme, alpha) {
   ctx.restore();
 }
 
+let camYSmooth = 0;
 function drawWorld(cam) {
   drawSky(cam);
   drawBackdrop(cam);
+  const targetY = Math.max(-58, Math.min(72, (430 - player.y) * 0.55));
+  camYSmooth += (targetY - camYSmooth) * 0.06;
+  ctx.save();
+  ctx.translate(0, camYSmooth);
   // 道ばたの景色
   for (const pr of props) {
     const sx = pr.x - cam;
@@ -1419,7 +1767,7 @@ function drawWorld(cam) {
       ctx.fillText(c.landmark, sx, 102);
       ctx.restore();
     }
-    drawGate(kmToX(c.km) - cam, FLAT_Y, c.pref);
+    drawGate(kmToX(c.km) - cam, FLAT_Y, c.sub ? c.landmark : c.pref);
   }
   drawLandmark("clocktower", GOAL_X - cam + 130, FLAT_Y);
     drawGate(GOAL_X - cam, FLAT_Y, "札幌");
@@ -1431,6 +1779,22 @@ function drawWorld(cam) {
     const pts = [];
     for (let x = p.x; x < p.x + p.w; x += 14) pts.push([x - cam, surfaceAt(p, x).y]);
     pts.push([sx + p.w, p.y2]);
+    if (p.bridge) {
+      // 橋：橋脚＋トラス＋路面
+      ctx.fillStyle = "#8a8d90";
+      for (const bx of [sx + p.w * 0.28, sx + p.w * 0.72])
+        ctx.fillRect(bx - 13, p.y + 16, 26, H - p.y);
+      ctx.strokeStyle = "#7a8a94"; ctx.lineWidth = 6; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(sx, p.y - 64); ctx.lineTo(sx + p.w, p.y - 64);
+      for (let x = sx; x < sx + p.w; x += 64) {
+        ctx.moveTo(x, p.y); ctx.lineTo(x + 32, p.y - 64); ctx.lineTo(Math.min(x + 64, sx + p.w), p.y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#9a6a52"; ctx.fillRect(sx, p.y - 4, p.w, 18);
+      ctx.fillStyle = "#7d5540"; ctx.fillRect(sx, p.y + 14, p.w, 8);
+      continue;
+    }
     ctx.fillStyle = "#6b5a48";
     ctx.beginPath();
     ctx.moveTo(pts[0][0], pts[0][1]);
@@ -1493,6 +1857,99 @@ function drawWorld(cam) {
     }
   }
   drawPlayer(cam);
+  ctx.restore();
+  drawTunnel(cam);
+}
+
+/* トンネル：中に入ると暗くなり、アーチ型の視界になる */
+function drawTunnel(cam) {
+  const km = Math.max(0, (player.x - START_X) / PX_PER_KM);
+  for (const t of TUNNELS) {
+    // 入口・出口のポータル
+    for (const edgeKm of [t.from, t.to]) {
+      const sx = kmToX(edgeKm) - cam;
+      if (sx < -220 || sx > W + 220) continue;
+      ctx.save(); ctx.translate(sx, FLAT_Y + camYSmooth);
+      ctx.fillStyle = "#6d6a63";
+      ctx.beginPath();
+      ctx.moveTo(-130, 0); ctx.lineTo(-130, -190);
+      ctx.quadraticCurveTo(0, -280, 130, -190); ctx.lineTo(130, 0);
+      ctx.lineTo(82, 0); ctx.lineTo(82, -168);
+      ctx.quadraticCurveTo(0, -232, -82, -168); ctx.lineTo(-82, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#1a5fb4";
+      ctx.beginPath(); ctx.roundRect(-96, -306, 192, 40, 8); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(-91, -301, 182, 30, 6); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.font = "800 21px sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(t.name, 0, -285);
+      ctx.restore();
+    }
+    if (km >= t.from && km <= t.to) {
+      // 暗闇＋アーチ型の視界＋天井の灯り
+      const fadeIn = Math.min(1, (km - t.from) / 1.2, (t.to - km) / 1.2);
+      ctx.save();
+      ctx.globalAlpha = 0.88 * fadeIn;
+      ctx.fillStyle = "#14181d";
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      const cx = PLAYER_SX + 60, cy = player.y + camYSmooth - 60;
+      ctx.moveTo(cx + 330, cy);
+      ctx.ellipse(cx, cy, 330, 240, 0, 0, Math.PI * 2);
+      ctx.fill("evenodd");
+      // アーチの中：トンネルの壁
+      ctx.globalAlpha = fadeIn;
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(cx, cy, 330, 240, 0, 0, Math.PI * 2); ctx.clip();
+      const tg = ctx.createLinearGradient(0, cy - 240, 0, cy + 240);
+      tg.addColorStop(0, "#23282f"); tg.addColorStop(0.75, "#333a42"); tg.addColorStop(1, "#1c2026");
+      ctx.fillStyle = tg; ctx.fillRect(cx - 330, cy - 240, 660, 480);
+      ctx.strokeStyle = "rgba(200,210,220,.16)"; ctx.lineWidth = 5;
+      for (let i = 0; i < 6; i++) {
+        const ax = ((i * 190 - cam) % (W + 190) + W + 190) % (W + 190) - 95;
+        ctx.beginPath(); ctx.ellipse(ax, cy + 130, 86, 300, 0, Math.PI, Math.PI * 2); ctx.stroke();
+      }
+      ctx.translate(0, camYSmooth);
+      for (const p of platforms) {
+        const sx = p.x - cam;
+        if (sx + p.w < -20 || sx > W + 20) continue;
+        ctx.fillStyle = p.bridge ? "#7d5540" : "#4a3d30";
+        ctx.beginPath();
+        ctx.moveTo(sx, surfaceAt(p, p.x).y);
+        for (let x = p.x; x < p.x + p.w; x += 14) ctx.lineTo(x - cam, surfaceAt(p, x).y);
+        ctx.lineTo(sx + p.w, p.y2); ctx.lineTo(sx + p.w, H + 40); ctx.lineTo(sx, H + 40);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#c9b896"; ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (let x = p.x; x < p.x + p.w; x += 14) {
+          const qx = x - cam, qy = surfaceAt(p, x).y;
+          x === p.x ? ctx.moveTo(qx, qy) : ctx.lineTo(qx, qy);
+        }
+        ctx.stroke();
+      }
+      for (const ob of obstacles) drawObstacle(ob, cam);
+      ctx.fillStyle = "rgba(247,232,176,.28)";
+      ctx.beginPath();
+      ctx.moveTo(PLAYER_SX + 26, player.y - 34);
+      ctx.lineTo(PLAYER_SX + 300, player.y - 84);
+      ctx.lineTo(PLAYER_SX + 300, player.y + 26);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(247,232,176,.35)";
+      ctx.beginPath(); ctx.arc(PLAYER_SX, player.y - 36, 58, 0, Math.PI * 2); ctx.fill();
+      drawPlayer(cam);
+      ctx.restore();
+      ctx.fillStyle = "#f7e8b0";
+      for (let i = 0; i < 7; i++) {
+        const lx = ((i * 170 - cam) % (W + 170) + W + 170) % (W + 170) - 85;
+        ctx.beginPath(); ctx.arc(lx, 96, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(247,232,176,.18)";
+        ctx.beginPath(); ctx.arc(lx, 96, 30, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f7e8b0";
+      }
+      ctx.restore();
+    }
+  }
 }
 
 function drawPlayer(cam) {
@@ -1561,7 +2018,7 @@ function drawPlayer(cam) {
 /* ================= HUD ================= */
 (function buildProgressTicks() {
   const wrap = $("progressWrap");
-  const pts = CHECKPOINTS.map(c => ({ km: c.km, label: c.pref.replace(/[都県]$/, "") }));
+  const pts = CHECKPOINTS.map(c => ({ km: c.km, label: c.sub ? "" : c.pref.replace(/[都県]$/, "") }));
   pts.push({ km: GOAL_KM, label: "ゴール" });
   for (const p of pts) {
     const t = document.createElement("div");
