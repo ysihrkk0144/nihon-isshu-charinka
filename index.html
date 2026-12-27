@@ -298,11 +298,18 @@ const platforms = [];
     ys.push(y2);
     return ys;
   }
+  const HIGHLAND = ["kegon", "nikko", "morioka", "hirosaki"];   // 標高の高い名所
   for (let i = 0; i < FLATS.length - 1; i++) {
     const segStart = FLATS[i].to, segEnd = FLATS[i + 1].from;
+    const target = CHECKPOINTS[i + 1];
+    const uphill = target && HIGHLAND.includes(target.kind);   // 高地の名所へは上り坂で
     let cursor = segStart, prevEndY = FLAT_Y, first = true, bridges = 0;
     while (cursor < segEnd) {
-      const gap = first ? 110 + rand() * 50 : (rand() < 0.18 ? 165 + rand() * 20 : 95 + rand() * 65);
+      const kmHere = (cursor - START_X) / PX_PER_KM;
+      const wide = !first && kmHere > 65 && rand() < 0.10;      // 2段ジャンプ必須の崖
+      const gap = first ? 110 + rand() * 50
+        : wide ? 298 + rand() * 34
+        : (rand() < 0.18 ? 165 + rand() * 20 : 95 + rand() * 65);
       const themeHere = themeAtKm((cursor - START_X) / PX_PER_KM);
       if (!first && bridges < 2 && segEnd - (cursor + gap) > 700 &&
           ["river", "river2", "lake", "bay", "strait", "coast"].includes(themeHere) && rand() < 0.5) {
@@ -322,6 +329,8 @@ const platforms = [];
       // 着地の高さ：飛び出し地点より62px以上高くはしない（ジャンプで届く範囲）
       let y = clampY(prevEndY + (rand() * 185 - 92));
       if (prevEndY - y > 62) y = prevEndY - 62;
+      if (wide) y = clampY(prevEndY + rand() * 70);   // 広い崖の着地は同等以下（2段で届く）
+      if (uphill) y = clampY(Math.min(y, prevEndY - rand() * 40));   // 上り基調
       let w = rand() < 0.16 ? 600 + rand() * 260 : 320 + rand() * 300;  // たまに長い丘
       w *= zoneAtKm((cursor - START_X) / PX_PER_KM).widthF;   // 平らな土地は長く、海岸は短く
       const reachesEnd = segEnd - (cursor + w) < 430;
@@ -330,6 +339,7 @@ const platforms = [];
       if (reachesEnd) y2 = FLAT_Y;
       else if (segEnd - (cursor + w) < 650) y2 = clampY(FLAT_Y + (rand() * 70 - 35));
       else y2 = clampY(y + (rand() * 210 - 105));
+      if (uphill && !reachesEnd) y2 = clampY(Math.min(y2, y - 8 - rand() * 48));
       platforms.push({ x: cursor, w, y, y2, ys: makeYs(y, y2, cursor) });
       cursor += w;
       prevEndY = y2;
@@ -416,9 +426,13 @@ const obstacles = [];   // ゴミ障害物 {x, y(表面), type}
     props.push({ x: kmToX(km), type: "sign", s: 1, label });
   // 障害物：名所区間以外、崖の着地・飛び出し地点から離して、間隔を空けて置く
   let lastOb = -9999;
-  for (const p of platforms) {
+  for (let pi = 0; pi < platforms.length; pi++) {
+    const p = platforms[pi];
     if (p.flat || p.w < 560) continue;
     const ox = p.x + 320 + rand() * (p.w - 520);   // 着地ゾーンと飛び出し地点から離す
+    const nextP = platforms[pi + 1];
+    const nextGap = nextP ? nextP.x - (p.x + p.w) : 0;
+    if (nextGap > 290 && p.x + p.w - ox < 470) continue;   // 広い崖の手前は跳び直せる余地を残す
     const force = (lastOb < 0 && ox > kmToX(9)) || ox - lastOb > 3000;
     if (!force && rand() > 0.55) continue;
     if (ox - lastOb < 760) continue;
@@ -479,11 +493,21 @@ function beep(freq, dur, type, vol, slideTo) {
     o.start(); o.stop(audioCtx.currentTime + dur);
   } catch (e) {}
 }
+function bell() {
+  // 自転車のベル：高めの金属音を2回
+  for (const delay of [0, 170]) {
+    setTimeout(() => {
+      beep(2093, 0.55, "sine", 0.09);
+      beep(3136, 0.35, "sine", 0.045);
+      beep(1568, 0.4, "triangle", 0.03);
+    }, delay);
+  }
+}
 const sfx = {
   jump:  () => beep(520, 0.14, "square", 0.04, 880),
   jump2: () => beep(760, 0.16, "square", 0.04, 1280),
   fall:  () => beep(600, 0.5, "sawtooth", 0.05, 90),
-  check: () => { beep(880, 0.12, "square", 0.05); setTimeout(() => beep(1320, 0.2, "square", 0.05), 110); },
+  check: bell,
   goal:  () => [660, 880, 1100, 1320].forEach((f, i) => setTimeout(() => beep(f, 0.22, "square", 0.05), i * 140)),
   click: () => beep(1000, 0.05, "square", 0.03),
 };
@@ -1475,7 +1499,7 @@ function drawProp(type, sx, baseY, s, label) {
 function drawObstacle(ob, cam) {
   const sx = ob.x - cam;
   if (sx < -60 || sx > W + 60) return;
-  ctx.save(); ctx.translate(sx, ob.y);
+  ctx.save(); ctx.translate(sx, ob.y); ctx.scale(1.1, 1.1);   // 10%大きく
   ctx.fillStyle = "rgba(0,0,0,.3)";
   ctx.beginPath(); ctx.ellipse(0, 3, 24, 5, 0, 0, Math.PI * 2); ctx.fill();
   if (ob.type === "trashbag") {
