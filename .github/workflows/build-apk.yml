@@ -2,6 +2,12 @@ name: Build APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -19,7 +25,20 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Install Android SDK components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          sdk="$RUNNER_TEMP/charinka-sdk"
+          mkdir -p "$sdk"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip \
+            --output "$RUNNER_TEMP/charinka-android-tools.zip"
+          printf '%s  %s\n' '7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee' \
+            "$RUNNER_TEMP/charinka-android-tools.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/charinka-android-tools.zip" -d "$sdk"
+          sdkmanager="$sdk/cmdline-tools/bin/sdkmanager"
+          # sdkmanager closes stdin after accepting the licenses; ignore SIGPIPE from yes.
+          (set +o pipefail; yes | "$sdkmanager" --sdk_root="$sdk" --licenses) > /dev/null
+          "$sdkmanager" --sdk_root="$sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
       - name: Restore Android debug signing key
         env:
           ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
